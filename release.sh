@@ -207,15 +207,35 @@ for BUNDLE in "$APP_PATH" "$APP_PATH"/Contents/PlugIns/*.appex; do
 done
 echo "  No profile or restricted entitlements"
 
+# ── Notarization helper ──────────────────────────────────────────────────────
+# notarytool exits 0 even when Apple rejects the upload, so check the status and print
+# Apple's reasons instead of failing later at the staple step.
+
+notarize() {
+    local FILE="$1"
+    local OUTPUT SUBMISSION_ID
+    OUTPUT=$(xcrun notarytool submit "$FILE" --keychain-profile "$NOTARY_PROFILE" --wait 2>&1) || true
+    echo "$OUTPUT" | grep -E "^[[:space:]]*(id|status):" | sort -u
+    if ! echo "$OUTPUT" | grep -q "status: Accepted"; then
+        SUBMISSION_ID=$(echo "$OUTPUT" | grep -m1 -oE "id: [0-9a-f-]{36}" | cut -d' ' -f2)
+        echo "Error: Notarization of $(basename "$FILE") was not accepted."
+        if [ -n "$SUBMISSION_ID" ]; then
+            xcrun notarytool log "$SUBMISSION_ID" --keychain-profile "$NOTARY_PROFILE" 2>/dev/null \
+                | python3 -c "import json,sys; d=json.load(sys.stdin); [print('  -', i.get('path'), '→', i.get('message')) for i in (d.get('issues') or [])]" || true
+        fi
+        exit 1
+    fi
+}
+
 # ── Notarize + staple the app ────────────────────────────────────────────────
 
 echo ""
 if [ "$SKIP_NOTARIZE" != "1" ]; then
-    echo "→ Notarizing app (waits for Apple, usually a few minutes)..."
+    echo "→ Notarizing app (waits for Apple, usually under 2 minutes)..."
     NOTARY_ZIP="/tmp/${APP_NAME}-${VERSION}-notarize.zip"
     rm -f "$NOTARY_ZIP"
     ditto -c -k --keepParent "$APP_PATH" "$NOTARY_ZIP"
-    xcrun notarytool submit "$NOTARY_ZIP" --keychain-profile "$NOTARY_PROFILE" --wait
+    notarize "$NOTARY_ZIP"
     rm -f "$NOTARY_ZIP"
     xcrun stapler staple "$APP_PATH"
     xcrun stapler validate "$APP_PATH"
@@ -255,7 +275,7 @@ echo "→ Signing DMG..."
 codesign --force --sign "$SIGN_IDENTITY" --timestamp "$DMG_PATH"
 if [ "$SKIP_NOTARIZE" != "1" ]; then
     echo "→ Notarizing DMG..."
-    xcrun notarytool submit "$DMG_PATH" --keychain-profile "$NOTARY_PROFILE" --wait
+    notarize "$DMG_PATH"
     xcrun stapler staple "$DMG_PATH"
     xcrun stapler validate "$DMG_PATH"
 fi
