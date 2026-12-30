@@ -85,15 +85,9 @@ struct ContentView: View {
 private struct HeaderView: View {
     var body: some View {
         HStack(spacing: 14) {
-            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                .fill(LinearGradient(colors: [.indigo, .purple, .pink], startPoint: .topLeading, endPoint: .bottomTrailing))
-                .frame(width: 56, height: 56)
-                .overlay {
-                    Image(systemName: "square.grid.2x2.fill")
-                        .font(.system(size: 26, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
-                .shadow(color: .black.opacity(0.15), radius: 3, y: 1)
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .frame(width: 60, height: 60)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text("Shortcut Shelf")
